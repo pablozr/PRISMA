@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     FRONTEND_AUTH_ERROR_URL: str = "http://localhost:4200/signin"
     ALLOWED_GOOGLE_DOMAINS: str = "edu.unirio.br"
     GOOGLE_OAUTH_STATE_TTL_SECONDS: int = 300
+    GOOGLE_ID_TOKEN_CLOCK_SKEW_SECONDS: int = Field(default=5, ge=0, le=60)
 
     HTTP_CLIENT_TIMEOUT_SECONDS: float = 10.0
     HTTP_CLIENT_MAX_CONNECTIONS: int = 100
@@ -94,7 +95,7 @@ class Settings(BaseSettings):
     PROJECT_COVER_PUBLIC_PATH: str = "assets/project-covers"
     PROJECT_COVER_MAX_BYTES: int = 5 * 1024 * 1024
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8-sig")
 
 
 settings = Settings()
