@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" fill="none">
+<defs>
+  <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ece6d9" stop-opacity="0.09"/>
+    <stop offset="1" stop-color="#ece6d9" stop-opacity="0.02"/>
+  </linearGradient>
+  <linearGradient id="beam-in" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#ece6d9" stop-opacity="0"/>
+    <stop offset=".35" stop-color="#ece6d9" stop-opacity=".85"/>
+    <stop offset="1" stop-color="#ece6d9"/>
+  </linearGradient>
+</defs>
+<rect x=".5" y=".5" width="1279" height="419" rx="14" fill="#0e141d" stroke="#263140"/>
+
+<text x="64" y="78" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12.5" letter-spacing="2.6" fill="#9aa3ad">UNIVERSIDADE FEDERAL DO ESTADO DO RIO DE JANEIRO · UNIRIO</text>
+<rect x="64" y="96" width="56" height="2" fill="#e07a55"/>
+<text x="58" y="212" font-family="'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,'Times New Roman',serif" font-size="118" letter-spacing="9" fill="#ece6d9">PRISMA</text>
+<text x="64" y="256" font-family="'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,'Times New Roman',serif" font-style="italic" font-size="21" fill="#ece6d9">Plataforma de Referência e Integração de</text>
+<text x="64" y="284" font-family="'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,'Times New Roman',serif" font-style="italic" font-size="21" fill="#ece6d9">Saberes e Mediação Acadêmica</text>
+<text x="64" y="332" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="15.5" fill="#9aa3ad">Catálogo público de projetos acadêmicos, sincronizado com o SIE.</text>
+<line x1="64" y1="360" x2="640" y2="360" stroke="#263140"/>
+<text x="64" y="384" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" font-size="12" letter-spacing=".6" fill="#5f6b78">API · FastAPI · PostgreSQL · Redis · Google OAuth</text>
+
+<line x1="606" y1="225.6" x2="762.4" y2="185.6" stroke="url(#beam-in)" stroke-width="2.4" stroke-linecap="round"/>
+<text x="626" y="207.6" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" font-size="12" letter-spacing="1.5" fill="#9aa3ad">SIE</text>
+<line x1="842.3" y1="195.3" x2="1060" y2="118" stroke="#e07a55" stroke-width="2" stroke-linecap="round"/><line x1="842.3" y1="195.3" x2="1060" y2="172" stroke="#e5b25a" stroke-width="2" stroke-linecap="round"/><line x1="842.3" y1="195.3" x2="1060" y2="226" stroke="#9bbb76" stroke-width="2" stroke-linecap="round"/><line x1="842.3" y1="195.3" x2="1060" y2="280" stroke="#5fb0c0" stroke-width="2" stroke-linecap="round"/><line x1="842.3" y1="195.3" x2="1060" y2="334" stroke="#8f92da" stroke-width="2" stroke-linecap="round"/>
+<polygon points="800,108 706,302 894,302" fill="url(#glass)" stroke="#ece6d9" stroke-width="1.6" stroke-linejoin="round"/>
+<line x1="762.4" y1="185.6" x2="842.3" y2="195.3" stroke="#ece6d9" stroke-opacity=".55" stroke-width="1.6"/>
+<text x="1074" y="122.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="13" fill="#9aa3ad">catálogo público</text><text x="1074" y="176.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="13" fill="#9aa3ad">comunidade acadêmica</text><text x="1074" y="230.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="13" fill="#9aa3ad">professores e técnicos</text><text x="1074" y="284.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="13" fill="#9aa3ad">administração</text><text x="1074" y="338.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="13" fill="#9aa3ad">histórico de sincronização</text>
+</svg>
