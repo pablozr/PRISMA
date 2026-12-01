@@ -1,14 +1,15 @@
 import asyncpg
 
-from repositories.project.project_repository import decode_json_columns
+from functions.utils.utils import escape_like
+from repositories.project.project_repository import PUBLIC_CATALOGUE_FILTER, decode_json_columns
 
 
 async def get_dashboard_metrics_row(conn: asyncpg.Connection) -> dict | None:
     row = await conn.fetchrow(
-        """
+        f"""
         SELECT
           (SELECT COUNT(*)::BIGINT FROM projects) AS total_projects,
-          (SELECT COUNT(*)::BIGINT FROM projects WHERE is_visible=FALSE) AS inactive_projects,
+          (SELECT COUNT(*)::BIGINT FROM projects p WHERE NOT ({PUBLIC_CATALOGUE_FILTER})) AS inactive_projects,
           (SELECT COUNT(*)::BIGINT FROM users) AS total_users,
           (SELECT COUNT(*)::BIGINT FROM users WHERE is_active=TRUE) AS active_users;
         """
@@ -18,15 +19,15 @@ async def get_dashboard_metrics_row(conn: asyncpg.Connection) -> dict | None:
 
 def _project_search_clause() -> str:
     return """NULLIF(TRIM($1::TEXT), '') IS NULL
-        OR p.title ILIKE ('%' || TRIM($1::TEXT) || '%')
-        OR COALESCE(p.local_short_description, p.source_summary, '') ILIKE ('%' || TRIM($1::TEXT) || '%')"""
+        OR p.title ILIKE ('%' || TRIM($1::TEXT) || '%') ESCAPE '\\'
+        OR COALESCE(p.local_short_description, p.source_summary, '') ILIKE ('%' || TRIM($1::TEXT) || '%') ESCAPE '\\'"""
 
 
 async def count_admin_projects(conn: asyncpg.Connection, q: str | None) -> int:
     row = await conn.fetchrow(
         f"""SELECT COUNT(*)::BIGINT AS total FROM projects p
             WHERE {_project_search_clause()};""",
-        q,
+        escape_like(q),
     )
     return int(row["total"]) if row else 0
 
@@ -43,21 +44,28 @@ async def list_admin_projects_paginated(
         FROM projects p
         LEFT JOIN LATERAL (
           SELECT jsonb_agg(jsonb_build_object(
-            'person_id', person.id,
-            'user_id', person.user_id,
-            'profile', person.profile,
-            'full_name', person.full_name,
-            'institutional_email', person.institutional_email,
-            'permission_source', permission.permission_source
-          ) ORDER BY CASE permission.permission_source WHEN 'coordinator' THEN 0 ELSE 1 END, person.id) AS managers
-          FROM project_edit_permissions permission
-          JOIN people person ON person.id=permission.person_id
-          WHERE permission.project_id=p.id AND permission.is_active=TRUE
+            'person_id', m.person_id,
+            'user_id', m.user_id,
+            'profile', m.profile,
+            'full_name', m.full_name,
+            'institutional_email', m.institutional_email,
+            'permission_source', m.permission_source
+          ) ORDER BY m.source_rank, m.person_id) AS managers
+          FROM (
+            SELECT DISTINCT ON (person.id)
+                   person.id AS person_id, person.user_id, person.profile,
+                   person.full_name, person.institutional_email, permission.permission_source,
+                   CASE permission.permission_source WHEN 'coordinator' THEN 0 ELSE 1 END AS source_rank
+            FROM project_edit_permissions permission
+            JOIN people person ON person.id=permission.person_id
+            WHERE permission.project_id=p.id AND permission.is_active=TRUE
+            ORDER BY person.id, source_rank
+          ) m
         ) managers ON TRUE
         WHERE {_project_search_clause()}
         ORDER BY p.updated_at DESC, p.id DESC LIMIT $2 OFFSET $3;
         """,
-        q, page_size, offset,
+        escape_like(q), page_size, offset,
     )
     return [decode_json_columns(row, {"managers": []}) for row in rows]
 

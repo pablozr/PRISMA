@@ -5,6 +5,8 @@ from core.config.config import COOKIE_AUTH, COOKIE_AUTH_REFRESH, settings
 
 def set_auth_cookies(resp: JSONResponse | RedirectResponse, access_token: str, refresh_token: str, session_id: str | None = None) -> None:
     secure = settings.ENVIRONMENT == "production"
+    access_max_age = settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    refresh_max_age = settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60
 
     resp.set_cookie(
         key=COOKIE_AUTH,
@@ -13,7 +15,7 @@ def set_auth_cookies(resp: JSONResponse | RedirectResponse, access_token: str, r
         secure=secure,
         samesite="lax",
         path="/",
-        max_age=900,
+        max_age=access_max_age,
     )
 
     resp.set_cookie(
@@ -23,7 +25,7 @@ def set_auth_cookies(resp: JSONResponse | RedirectResponse, access_token: str, r
         secure=secure,
         samesite="lax",
         path="/",
-        max_age=604800,
+        max_age=refresh_max_age,
     )
 
     if session_id:
@@ -34,5 +36,5 @@ def set_auth_cookies(resp: JSONResponse | RedirectResponse, access_token: str, r
             secure=secure,
             samesite="lax",
             path="/",
-            max_age=604800,
+            max_age=refresh_max_age,
         )

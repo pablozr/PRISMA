@@ -100,3 +100,9 @@ def build_login_success_response(access_token: str, refresh_token: str) -> dict:
         message="Login realizado com sucesso",
         data={"accessToken": access_token, "refreshToken": refresh_token},
     )
+
+
+def escape_like(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

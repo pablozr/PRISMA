@@ -22,14 +22,14 @@ class ProjectAssignmentCreateRequest(BaseProjectAssignmentRequestModel):
     def strip_descricao(cls, value: str) -> str:
         normalized = value.strip()
         if not normalized:
-            raise ValueError("A descricao nao pode ser vazia.")
+            raise ValueError("A descrição não pode ser vazia.")
         return normalized
 
     @field_validator("curso_ids")
     @classmethod
     def normalize_curso_ids(cls, value: list[int]) -> list[int]:
         if len(set(value)) != len(value):
-            raise ValueError("Os IDs de curso nao podem conter duplicados.")
+            raise ValueError("Os IDs de curso não podem conter duplicados.")
 
         if any(course_id <= 0 for course_id in value):
             raise ValueError("Os IDs de curso devem ser inteiros positivos.")

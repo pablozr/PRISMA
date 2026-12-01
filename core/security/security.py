@@ -87,7 +87,7 @@ async def validate_token(
         token = request.cookies.get(cookie_key)
 
         if not token:
-            raise HTTPException(status_code=401, detail="Nao autenticado")
+            raise HTTPException(status_code=401, detail="Não autenticado")
 
         user = await verify_token(
             token,
@@ -100,7 +100,7 @@ async def validate_token(
             raise HTTPException(status_code=401, detail="Token expirado")
 
         if not user:
-            raise HTTPException(status_code=401, detail="Token invalido")
+            raise HTTPException(status_code=401, detail="Token inválido")
 
         request.state.token = token
 
@@ -110,7 +110,7 @@ async def validate_token(
         raise
     except Exception as e:
         logger.exception(e)
-        raise HTTPException(status_code=401, detail="Token invalido")
+        raise HTTPException(status_code=401, detail="Token inválido")
 
 
 async def validate_token_refresh(
@@ -161,7 +161,7 @@ def require_minimum_rank(minimum_rank: int):
         rank = ROLE_RANK_BY_NAME.get(user.get("role", "").upper(), 0)
 
         if rank < minimum_rank:
-            raise HTTPException(status_code=403, detail="Permissao insuficiente")
+            raise HTTPException(status_code=403, detail="Permissão insuficiente")
 
         return user
 

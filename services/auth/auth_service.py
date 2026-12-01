@@ -14,13 +14,18 @@ from repositories.people.people_repository import (
     get_person_by_email,
     link_existing_user_to_person,
 )
-from repositories.user.user_repository import create_google_default_user, get_active_user_by_email, get_active_user_by_id
-from repositories.user.user_repository import get_active_user_with_password_by_email
+from repositories.user.user_repository import (
+    create_google_default_user,
+    get_active_user_by_email,
+    get_active_user_by_id,
+    get_active_user_with_password_by_email,
+    update_user_last_login,
+)
 from schemas.auth.auth import UserLoginRequest
 from integrations.google_oauth_client import google_oauth_client
 from services.cache import cache_service
 
-SESSION_TTL_SECONDS = 60 * 60 * 24 * 7
+SESSION_TTL_SECONDS = settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60
 
 
 async def _create_session_tokens(user: dict, redis_client: redis.Redis) -> tuple[str, str]:
@@ -113,6 +118,7 @@ async def login(conn: asyncpg.Connection, redis_client: redis.Redis, login_data:
             return service_response(status=False, message="Email ou senha incorretos")
 
         access_token, refresh_token = await _create_session_tokens(dict(user_record), redis_client)
+        await update_user_last_login(conn, user_record["id"])
         return build_login_success_response(access_token, refresh_token)
     except Exception as e:
         logger.exception(e)
@@ -127,7 +133,7 @@ async def logout(redis_client: redis.Redis, session_id: str | None) -> dict:
 async def refresh_token(conn: asyncpg.Connection, redis_client: redis.Redis, refresh_token: str) -> dict:
     try:
         if not refresh_token:
-            return service_response(status=False, message="Token de atualizacao ausente")
+            return service_response(status=False, message="Token de atualização ausente")
 
         if refresh_token.startswith("Bearer "):
             refresh_token = refresh_token[7:]
@@ -158,7 +164,7 @@ async def refresh_token(conn: asyncpg.Connection, redis_client: redis.Redis, ref
                                 data={"accessToken": new_access_token, "refreshToken": new_refresh_token})
     except ValueError as e:
         logger.error(str(e))
-        return service_response(status=False, message="Token invalido")
+        return service_response(status=False, message="Token inválido")
     except Exception as e:
         logger.exception(e)
         return service_response(status=False, message="Erro interno")
@@ -178,7 +184,7 @@ async def google_oauth_start(redis_client: redis.Redis) -> dict:
 
         return service_response(
             status=True,
-            message="URL de autenticacao Google gerada com sucesso",
+            message="URL de autenticação Google gerada com sucesso",
             data={"authorizationUrl": google_oauth_client.build_authorization_url(state, nonce)},
         )
     except Exception as e:
@@ -196,23 +202,25 @@ async def google_oauth_callback(
         cache_key = f"google_oauth_state:{state}"
         oauth_state = await cache_service.get_by_key(cache_key, redis_client)
         if not oauth_state or not oauth_state.get("nonce"):
-            return service_response(status=False, message="Estado OAuth invalido")
+            return service_response(status=False, message="Estado OAuth inválido")
 
         await cache_service.delete_by_key(cache_key, redis_client)
         token_response = await google_oauth_client.exchange_code(code)
         raw_id_token = token_response.get("id_token")
         if not raw_id_token:
-            return service_response(status=False, message="Google token invalido")
+            return service_response(status=False, message="Google token inválido")
 
         google_user = google_oauth_client.verify_id_token(raw_id_token, oauth_state["nonce"])
         user = await _find_or_create_google_user(conn, google_user)
         if not user:
-            return service_response(status=False, message="Usuario nao autorizado")
+            return service_response(status=False, message="Usuário não autorizado")
 
         access_token, refresh_token = await _create_session_tokens(user, redis_client)
         login_response = build_login_success_response(access_token, refresh_token)
         if not login_response["status"]:
             return login_response
+
+        await update_user_last_login(conn, user["id"])
 
         try:
             session_id = decode_access_token(login_response["data"]["accessToken"]).get("sessionId")

@@ -40,10 +40,10 @@ async def get_admin_users(
 async def patch_admin_user(
     user_id: int,
     payload: AdminUserUpdateRequest,
-    _=Depends(security.require_admin_rank()),
+    current_user=Depends(security.require_admin_rank()),
     conn=Depends(postgresql.get_db),
 ):
-    return await default_response(admin_service.update_user, [conn, user_id, payload])
+    return await default_response(admin_service.update_user, [conn, user_id, payload, current_user["id"]])
 
 
 @router.get("/projects")

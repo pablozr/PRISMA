@@ -198,7 +198,7 @@ def test_validate_token_raises_when_cookie_missing() -> None:
         )
 
     assert exc_info.value.status_code == 401
-    assert exc_info.value.detail == "Nao autenticado"
+    assert exc_info.value.detail == "Não autenticado"
 
 
 def test_validate_token_raises_when_token_expired(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -244,7 +244,7 @@ def test_require_professor_rank_blocks_unknown_role() -> None:
         asyncio.run(dependency(user={"role": "visitor"}))
 
     assert exc_info.value.status_code == 403
-    assert exc_info.value.detail == "Permissao insuficiente"
+    assert exc_info.value.detail == "Permissão insuficiente"
 
 
 def test_require_professor_rank_allows_professor() -> None:

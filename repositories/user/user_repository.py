@@ -1,5 +1,7 @@
 import asyncpg
 
+from functions.utils.utils import escape_like
+
 
 async def get_active_user_by_email(conn: asyncpg.Connection, email: str) -> dict | None:
     query = """
@@ -72,11 +74,11 @@ async def count_users(conn: asyncpg.Connection, q: str | None) -> int:
             SELECT COUNT(*)::BIGINT AS total
             FROM users u
             WHERE NULLIF(TRIM($1::TEXT), '') IS NULL
-               OR u.full_name ILIKE ('%' || TRIM($1::TEXT) || '%')
-               OR u.institutional_email::TEXT ILIKE ('%' || TRIM($1::TEXT) || '%');
+               OR u.full_name ILIKE ('%' || TRIM($1::TEXT) || '%') ESCAPE '\\'
+               OR u.institutional_email::TEXT ILIKE ('%' || TRIM($1::TEXT) || '%') ESCAPE '\\';
             """
 
-    row = await conn.fetchrow(query, q)
+    row = await conn.fetchrow(query, escape_like(q))
     return int(row["total"]) if row else 0
 
 
@@ -97,14 +99,14 @@ async def list_users_paginated(
                 u.last_login_at
             FROM users u
             WHERE NULLIF(TRIM($1::TEXT), '') IS NULL
-               OR u.full_name ILIKE ('%' || TRIM($1::TEXT) || '%')
-               OR u.institutional_email::TEXT ILIKE ('%' || TRIM($1::TEXT) || '%')
+               OR u.full_name ILIKE ('%' || TRIM($1::TEXT) || '%') ESCAPE '\\'
+               OR u.institutional_email::TEXT ILIKE ('%' || TRIM($1::TEXT) || '%') ESCAPE '\\'
             ORDER BY u.created_at DESC, u.id DESC
             LIMIT $2
             OFFSET $3;
             """
 
-    rows = await conn.fetch(query, q, page_size, offset)
+    rows = await conn.fetch(query, escape_like(q), page_size, offset)
     return [{**row} for row in rows]
 
 
@@ -146,3 +148,23 @@ async def update_user_fields(
 
     row = await conn.fetchrow(query, *params)
     return {**row} if row else None
+
+
+async def update_user_last_login(conn: asyncpg.Connection, user_id: int) -> None:
+    await conn.execute("UPDATE users SET last_login_at = NOW() WHERE id = $1", user_id)
+
+
+async def get_user_role_status(conn: asyncpg.Connection, user_id: int) -> dict | None:
+    row = await conn.fetchrow("SELECT id, role, is_active FROM users WHERE id = $1", user_id)
+    return {**row} if row else None
+
+
+async def lock_active_admin_ids(conn: asyncpg.Connection) -> list[int]:
+    rows = await conn.fetch(
+        "SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE ORDER BY id FOR UPDATE"
+    )
+    return [row["id"] for row in rows]
+
+
+async def acquire_admin_user_update_lock(conn: asyncpg.Connection) -> None:
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtext('admin_user_update'))")

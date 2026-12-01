@@ -4,15 +4,19 @@ from typing import Optional
 
 import asyncpg
 
+from functions.utils.utils import escape_like
+
+PUBLIC_CATALOGUE_FILTER = "p.is_visible = TRUE AND p.publication_status = 'published'"
+
 
 def _public_where(query: Optional[str], params: list[object]) -> str:
-    clauses = ["p.is_visible = TRUE", "p.publication_status = 'published'"]
+    clauses = [PUBLIC_CATALOGUE_FILTER]
     if query:
-        params.append(query)
+        params.append(escape_like(query))
         placeholder = f"${len(params)}"
         clauses.append(
-            f"(p.title ILIKE ('%' || {placeholder} || '%') OR "
-            f"COALESCE(p.local_short_description, p.source_summary, '') ILIKE ('%' || {placeholder} || '%'))"
+            f"(p.title ILIKE ('%' || {placeholder} || '%') ESCAPE '\\' OR "
+            f"COALESCE(p.local_short_description, p.source_summary, '') ILIKE ('%' || {placeholder} || '%') ESCAPE '\\')"
         )
     return " AND ".join(clauses)
 
@@ -166,7 +170,7 @@ async def get_public_project_by_id(conn: asyncpg.Connection, project_id: int) ->
         LEFT JOIN organizational_units center ON center.id=p.center_id
         LEFT JOIN organizational_units unit ON unit.id=p.executing_unit_id
         LEFT JOIN project_images cover ON cover.project_id=p.id AND cover.image_type='cover'
-        WHERE p.id=$1 AND p.is_visible=TRUE AND p.publication_status='published'
+        WHERE p.id=$1 AND {PUBLIC_CATALOGUE_FILTER}
         """,
         project_id,
     )
@@ -182,8 +186,8 @@ async def get_user_managed_projects(conn: asyncpg.Connection, user_id: int, user
         access = "EXISTS (SELECT 1 FROM project_edit_permissions pep JOIN people person ON person.id=pep.person_id WHERE pep.project_id=p.id AND pep.is_active=TRUE AND person.user_id=$1)"
     query_filter = ""
     if q:
-        params.append(q)
-        query_filter = f" AND p.title ILIKE ('%' || ${len(params)} || '%')"
+        params.append(escape_like(q))
+        query_filter = f" AND p.title ILIKE ('%' || ${len(params)} || '%') ESCAPE '\\'"
     total = await conn.fetchval(f"SELECT COUNT(*) FROM projects p WHERE {access}{query_filter}", *params)
     params.extend([page_size, (page - 1) * page_size])
     rows = await conn.fetch(

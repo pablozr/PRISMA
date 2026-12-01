@@ -79,7 +79,7 @@ def test_update_my_project_requires_allowed_fields(monkeypatch: pytest.MonkeyPat
     )
 
     assert result["status"] is False
-    assert result["message"] == "Nenhum campo valido informado para atualizacao."
+    assert result["message"] == "Nenhum campo válido informado para atualização."
     update_mock.assert_not_awaited()
 
 
@@ -177,7 +177,7 @@ def test_delete_my_project_assignment_returns_not_found_or_permission(monkeypatc
     )
 
     assert result["status"] is False
-    assert result["message"] == "Atribuicao nao encontrada ou sem permissao."
+    assert result["message"] == "Atribuição não encontrada ou sem permissão."
     deactivate_mock.assert_awaited_once_with(
         conn=conn,
         assignment_id=99,
