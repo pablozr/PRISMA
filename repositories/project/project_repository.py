@@ -1,3 +1,4 @@
+import copy
 import json
 from typing import Optional
 
@@ -16,15 +17,18 @@ def _public_where(query: Optional[str], params: list[object]) -> str:
     return " AND ".join(clauses)
 
 
-def _decode_json_columns(row: asyncpg.Record | dict, defaults: dict[str, object]) -> dict:
+def decode_json_columns(row: asyncpg.Record | dict, defaults: dict[str, object]) -> dict:
     data = dict(row)
     for field_name, default in defaults.items():
         value = data.get(field_name)
         if isinstance(value, str):
             data[field_name] = json.loads(value)
         elif value is None:
-            data[field_name] = default
+            data[field_name] = copy.deepcopy(default)
     return data
+
+
+_PROJECT_JSON_DEFAULTS = {"institutional": {}, "editorial": {}, "contacts": [], "opportunities": []}
 
 
 def _project_contract_columns(include_opportunities: bool = True) -> str:
@@ -151,18 +155,7 @@ async def get_public_projects(
         """,
         *params,
     )
-    return [
-        _decode_json_columns(
-            row,
-            {
-                "institutional": {},
-                "editorial": {},
-                "contacts": [],
-                "opportunities": [],
-            },
-        )
-        for row in rows
-    ], int(total)
+    return [decode_json_columns(row, _PROJECT_JSON_DEFAULTS) for row in rows], int(total)
 
 
 async def get_public_project_by_id(conn: asyncpg.Connection, project_id: int) -> dict | None:
@@ -177,15 +170,7 @@ async def get_public_project_by_id(conn: asyncpg.Connection, project_id: int) ->
         """,
         project_id,
     )
-    return _decode_json_columns(
-        row,
-        {
-            "institutional": {},
-            "editorial": {},
-            "contacts": [],
-            "opportunities": [],
-        },
-    ) if row else None
+    return decode_json_columns(row, _PROJECT_JSON_DEFAULTS) if row else None
 
 
 async def get_user_managed_projects(conn: asyncpg.Connection, user_id: int, user_role: str, page: int, page_size: int, q: Optional[str]) -> tuple[list[dict], int]:
@@ -211,7 +196,7 @@ async def get_user_managed_projects(conn: asyncpg.Connection, user_id: int, user
             LIMIT ${len(params)-1} OFFSET ${len(params)}""",
         *params,
     )
-    return [dict(row) for row in rows], int(total)
+    return [decode_json_columns(row, _PROJECT_JSON_DEFAULTS) for row in rows], int(total)
 
 
 async def get_user_managed_project_by_id(
@@ -236,7 +221,7 @@ async def get_user_managed_project_by_id(
             WHERE p.id=$1 AND {access}""",
         *params,
     )
-    return dict(row) if row else None
+    return decode_json_columns(row, _PROJECT_JSON_DEFAULTS) if row else None
 
 
 async def update_managed_project_fields(conn: asyncpg.Connection, project_id: int, user_id: int, user_role: str, allowed_fields: dict[str, str | None]) -> dict | None:

@@ -1,5 +1,7 @@
 import asyncpg
 
+from repositories.project.project_repository import decode_json_columns
+
 
 async def get_dashboard_metrics_row(conn: asyncpg.Connection) -> dict | None:
     row = await conn.fetchrow(
@@ -44,6 +46,8 @@ async def list_admin_projects_paginated(
             'person_id', person.id,
             'user_id', person.user_id,
             'profile', person.profile,
+            'full_name', person.full_name,
+            'institutional_email', person.institutional_email,
             'permission_source', permission.permission_source
           ) ORDER BY CASE permission.permission_source WHEN 'coordinator' THEN 0 ELSE 1 END, person.id) AS managers
           FROM project_edit_permissions permission
@@ -55,7 +59,7 @@ async def list_admin_projects_paginated(
         """,
         q, page_size, offset,
     )
-    return [dict(row) for row in rows]
+    return [decode_json_columns(row, {"managers": []}) for row in rows]
 
 
 async def update_admin_project_fields(
