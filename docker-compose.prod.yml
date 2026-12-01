@@ -177,6 +177,7 @@ services:
       - ./schema.sql:/schema.sql:ro
       - ./migration_sie_sync_safety.sql:/migration_sie_sync_safety.sql:ro
       - ./migration_user_role_source.sql:/migration_user_role_source.sql:ro
+      - ./migration_catalogue_search.sql:/migration_catalogue_search.sql:ro
     networks:
       - internal
     depends_on:
@@ -197,6 +198,8 @@ services:
         psql -v ON_ERROR_STOP=1 -f /migration_sie_sync_safety.sql
         echo 'Applying role source migration...'
         psql -v ON_ERROR_STOP=1 -f /migration_user_role_source.sql
+        echo 'Applying catalogue search migration...'
+        psql -v ON_ERROR_STOP=1 -f /migration_catalogue_search.sql
         echo 'Migrations complete.'
 
 networks:

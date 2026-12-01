@@ -22,6 +22,7 @@ from repositories.project.project_repository import (
     create_project_assignment,
     deactivate_project_assignment,
     get_public_project_by_id,
+    get_public_project_facets,
     get_public_projects,
     get_user_managed_project_by_id,
     get_user_managed_projects,
@@ -79,6 +80,19 @@ async def list_projects(
 
         pagination = build_pagination(query.page, query.page_size, total)
 
+        extra: dict = {}
+        if query.incluir_facetas:
+            facets = await get_public_project_facets(
+                conn=conn,
+                area_ids=query.area_ids,
+                centro_ids=query.centro_ids,
+                unidade_ids=query.unidade_ids,
+                curso_ids=query.curso_ids,
+                q=query.q,
+            )
+            total_catalogo = facets.pop("total_catalogo")
+            extra = {"facetas": facets, "total_catalogo": total_catalogo}
+
         if not encoded_projects:
             return service_response(
                 True,
@@ -86,6 +100,7 @@ async def list_projects(
                 data={
                     "projetos": [],
                     "paginacao": pagination,
+                    **extra,
                 },
             )
 
@@ -95,6 +110,7 @@ async def list_projects(
             data={
                 "projetos": encoded_projects,
                 "paginacao": pagination,
+                **extra,
             },
         )
     except Exception as e:

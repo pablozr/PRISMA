@@ -9,16 +9,49 @@ from functions.utils.utils import escape_like
 PUBLIC_CATALOGUE_FILTER = "p.is_visible = TRUE AND p.publication_status = 'published'"
 
 
-def _public_where(query: Optional[str], params: list[object]) -> str:
-    clauses = [PUBLIC_CATALOGUE_FILTER]
-    if query:
-        params.append(escape_like(query))
-        placeholder = f"${len(params)}"
-        clauses.append(
-            f"(p.title ILIKE ('%' || {placeholder} || '%') ESCAPE '\\' OR "
-            f"COALESCE(p.local_short_description, p.source_summary, '') ILIKE ('%' || {placeholder} || '%') ESCAPE '\\')"
+def _public_filters_where(
+    params: list[object],
+    *,
+    q: Optional[str],
+    area_ids: Optional[list[int]],
+    centro_ids: Optional[list[int]],
+    unidade_ids: Optional[list[int]],
+    curso_ids: Optional[list[int]],
+) -> str:
+    where = PUBLIC_CATALOGUE_FILTER
+    if q:
+        params.append(escape_like(q))
+        pattern = f"(SELECT '%' || f_unaccent(${len(params)}) || '%')"
+        like = f"ILIKE {pattern} ESCAPE '\\'"
+        where += (
+            " AND ("
+            f"f_unaccent(p.title) {like}"
+            f" OR f_unaccent(COALESCE(p.process_code, '')) {like}"
+            f" OR f_unaccent(COALESCE(p.local_short_description, '')) {like}"
+            f" OR f_unaccent(COALESCE(p.source_summary, '')) {like}"
+            " OR EXISTS (SELECT 1 FROM organizational_units su"
+            f" WHERE su.id IN (p.center_id, p.executing_unit_id) AND f_unaccent(su.name) {like})"
+            " OR EXISTS (SELECT 1 FROM project_area_links sal JOIN project_areas sa ON sa.id=sal.area_id"
+            f" WHERE sal.project_id=p.id AND f_unaccent(sa.name) {like})"
+            " OR EXISTS (SELECT 1 FROM project_participations spp JOIN people spe ON spe.id=spp.person_id"
+            " WHERE spp.project_id=p.id AND spp.is_active=TRUE"
+            " AND LOWER(spp.participant_function)='coordenador'"
+            f" AND spe.institutional_email IS NOT NULL AND f_unaccent(spe.full_name) {like})"
+            ")"
         )
-    return " AND ".join(clauses)
+    if area_ids:
+        params.append(area_ids)
+        where += f" AND EXISTS (SELECT 1 FROM project_area_links pal WHERE pal.project_id=p.id AND pal.area_id=ANY(${len(params)}::BIGINT[]))"
+    if centro_ids:
+        params.append(centro_ids)
+        where += f" AND p.center_id=ANY(${len(params)}::BIGINT[])"
+    if unidade_ids:
+        params.append(unidade_ids)
+        where += f" AND p.executing_unit_id=ANY(${len(params)}::BIGINT[])"
+    if curso_ids:
+        params.append(curso_ids)
+        where += f" AND EXISTS (SELECT 1 FROM project_course_links pcl WHERE pcl.project_id=p.id AND pcl.course_id=ANY(${len(params)}::BIGINT[]))"
+    return where
 
 
 def decode_json_columns(row: asyncpg.Record | dict, defaults: dict[str, object]) -> dict:
@@ -126,23 +159,13 @@ async def get_public_projects(
     q: Optional[str],
 ) -> tuple[list[dict], int]:
     params: list[object] = []
-    where = _public_where(q, params)
-    if area_ids:
-        params.append(area_ids)
-        where += f" AND EXISTS (SELECT 1 FROM project_area_links pal WHERE pal.project_id=p.id AND pal.area_id=ANY(${len(params)}::BIGINT[]))"
-    if centro_ids:
-        params.append(centro_ids)
-        where += f" AND p.center_id=ANY(${len(params)}::BIGINT[])"
-    if unidade_ids:
-        params.append(unidade_ids)
-        where += f" AND p.executing_unit_id=ANY(${len(params)}::BIGINT[])"
-    if curso_ids:
-        params.append(curso_ids)
-        where += f" AND EXISTS (SELECT 1 FROM project_course_links pcl WHERE pcl.project_id=p.id AND pcl.course_id=ANY(${len(params)}::BIGINT[]))"
+    where = _public_filters_where(
+        params, q=q, area_ids=area_ids, centro_ids=centro_ids, unidade_ids=unidade_ids, curso_ids=curso_ids
+    )
     total = await conn.fetchval(f"SELECT COUNT(*) FROM projects p WHERE {where}", *params)
     order_by = {
-        "titulo_asc": "p.title ASC, p.id ASC",
-        "titulo_desc": "p.title DESC, p.id DESC",
+        "titulo_asc": "p.title COLLATE natural_sort ASC, p.id ASC",
+        "titulo_desc": "p.title COLLATE natural_sort DESC, p.id DESC",
         "data_desc": "COALESCE(p.source_updated_on, p.registered_on, p.starts_at, p.published_at::date) DESC NULLS LAST, p.id DESC",
     }.get(ordenacao, "COALESCE(p.source_updated_on, p.registered_on, p.starts_at, p.published_at::date) DESC NULLS LAST, p.id DESC")
     params.extend([page_size, (page - 1) * page_size])
@@ -160,6 +183,40 @@ async def get_public_projects(
         *params,
     )
     return [decode_json_columns(row, _PROJECT_JSON_DEFAULTS) for row in rows], int(total)
+
+
+async def get_public_project_facets(
+    conn: asyncpg.Connection,
+    area_ids: Optional[list[int]],
+    centro_ids: Optional[list[int]],
+    unidade_ids: Optional[list[int]],
+    curso_ids: Optional[list[int]],
+    q: Optional[str],
+) -> dict:
+    filters = {"q": q, "area_ids": area_ids, "centro_ids": centro_ids, "unidade_ids": unidade_ids, "curso_ids": curso_ids}
+
+    async def count_by(without: str, select_from: str, group_by: str, extra: str = "") -> list[dict]:
+        params: list[object] = []
+        where = _public_filters_where(params, **{**filters, without: None})
+        rows = await conn.fetch(
+            f"SELECT {group_by} AS id, COUNT(*) AS total FROM projects p {select_from} "
+            f"WHERE {where}{extra} GROUP BY {group_by}",
+            *params,
+        )
+        return [{"id": int(row["id"]), "total": int(row["total"])} for row in rows]
+
+    areas = await count_by("area_ids", "JOIN project_area_links pal ON pal.project_id=p.id", "pal.area_id")
+    centros = await count_by("centro_ids", "", "p.center_id", " AND p.center_id IS NOT NULL")
+    unidades = await count_by("unidade_ids", "", "p.executing_unit_id", " AND p.executing_unit_id IS NOT NULL")
+    cursos = await count_by("curso_ids", "JOIN project_course_links pcl ON pcl.project_id=p.id", "pcl.course_id")
+    total_catalogo = await conn.fetchval(f"SELECT COUNT(*) FROM projects p WHERE {PUBLIC_CATALOGUE_FILTER}")
+    return {
+        "areas": areas,
+        "centros": centros,
+        "unidades": unidades,
+        "cursos": cursos,
+        "total_catalogo": int(total_catalogo or 0),
+    }
 
 
 async def get_public_project_by_id(conn: asyncpg.Connection, project_id: int) -> dict | None:

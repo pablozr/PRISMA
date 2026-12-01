@@ -44,6 +44,7 @@ async def get_projects(
     page: int = PROJECTS_DEFAULT_PAGE,
     page_size: int = PROJECTS_DEFAULT_PAGE_SIZE,
     somente_habilitados: bool = PROJECTS_DEFAULT_ONLY_ENABLED,
+    incluir_facetas: bool = False,
 ):
     return await default_response(
         list_projects,
@@ -59,6 +60,7 @@ async def get_projects(
                 page=page,
                 page_size=page_size,
                 somente_habilitados=somente_habilitados,
+                incluir_facetas=incluir_facetas,
             ),
         ],
     )

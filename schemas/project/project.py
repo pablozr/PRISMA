@@ -44,6 +44,7 @@ class ProjectListQueryRequest(BaseProjectRequestModel):
     page: int = Field(default=PROJECTS_DEFAULT_PAGE, ge=1)
     page_size: int = Field(default=PROJECTS_DEFAULT_PAGE_SIZE, ge=1, le=PROJECTS_MAX_PAGE_SIZE)
     somente_habilitados: bool = PROJECTS_DEFAULT_ONLY_ENABLED
+    incluir_facetas: bool = False
 
     @field_validator("q")
     @classmethod
@@ -92,6 +93,7 @@ def build_project_list_query_request(
     page: int = PROJECTS_DEFAULT_PAGE,
     page_size: int = PROJECTS_DEFAULT_PAGE_SIZE,
     somente_habilitados: bool = PROJECTS_DEFAULT_ONLY_ENABLED,
+    incluir_facetas: bool = False,
 ) -> ProjectListQueryRequest:
     return ProjectListQueryRequest(
         q=q,
@@ -103,6 +105,7 @@ def build_project_list_query_request(
         page=page,
         page_size=page_size,
         somente_habilitados=somente_habilitados,
+        incluir_facetas=incluir_facetas,
     )
 
 

@@ -8,7 +8,7 @@ from core.config.config import settings
 from core.logger.logger import logger
 from core.security.hashing import verify_password
 from core.security.security import create_token, decode_access_token
-from functions.utils.utils import build_login_success_response, extract_user_identity, service_response
+from functions.utils.utils import build_login_success_response, extract_user_identity, safe_return_path, service_response
 from repositories.people.people_repository import (
     create_user_from_person,
     get_person_by_email,
@@ -170,7 +170,7 @@ async def refresh_token(conn: asyncpg.Connection, redis_client: redis.Redis, ref
         return service_response(status=False, message="Erro interno")
 
 
-async def google_oauth_start(redis_client: redis.Redis) -> dict:
+async def google_oauth_start(redis_client: redis.Redis, return_path: str | None = None) -> dict:
     try:
         state = secrets.token_urlsafe(32)
         nonce = secrets.token_urlsafe(32)
@@ -178,7 +178,7 @@ async def google_oauth_start(redis_client: redis.Redis) -> dict:
         await cache_service.set_by_key(
             key=f"google_oauth_state:{state}",
             ttl_seconds=settings.GOOGLE_OAUTH_STATE_TTL_SECONDS,
-            value={"nonce": nonce},
+            value={"nonce": nonce, "return_path": safe_return_path(return_path)},
             redis_client=redis_client,
         )
 
@@ -229,6 +229,8 @@ async def google_oauth_callback(
 
         if session_id:
             login_response["data"]["sessionId"] = session_id
+
+        login_response["data"]["returnPath"] = oauth_state.get("return_path")
 
         return login_response
     except ValueError as e:

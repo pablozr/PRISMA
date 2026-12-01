@@ -1,5 +1,6 @@
 from typing import Any, Callable, List, Optional
 import inspect
+from urllib.parse import urlsplit
 from fastapi.encoders import jsonable_encoder
 from starlette.responses import JSONResponse
 from core.logger.logger import logger
@@ -106,3 +107,18 @@ def escape_like(value: str | None) -> str | None:
     if value is None:
         return None
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def safe_return_path(value: str | None) -> str | None:
+    if not value or len(value) > 2048:
+        return None
+    if not value.startswith("/") or value.startswith("//") or value.startswith("/\\"):
+        return None
+    if "\\" in value or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        return None
+    parts = urlsplit(value)
+    if parts.scheme or parts.netloc:
+        return None
+    if value.startswith("/signin"):
+        return None
+    return value
