@@ -34,20 +34,20 @@ def validate_full_name(value: str) -> str:
     if len(normalized) < FULL_NAME_MIN_LENGTH:
         raise ValueError("O nome completo deve ter pelo menos 3 caracteres.")
     if len(normalized) > FULL_NAME_MAX_LENGTH:
-        raise ValueError("O nome completo deve ter no maximo 150 caracteres.")
+        raise ValueError("O nome completo deve ter no máximo 150 caracteres.")
     if re.search(r"[\r\n\t]", normalized):
-        raise ValueError("O nome completo contem caracteres invalidos.")
+        raise ValueError("O nome completo contém caracteres inválidos.")
     return normalized
 
 
 def validate_google_sub(value: str) -> str:
     normalized = value.strip()
     if len(normalized) < GOOGLE_SUB_MIN_LENGTH:
-        raise ValueError("google_sub invalido.")
+        raise ValueError("google_sub inválido.")
     if len(normalized) > GOOGLE_SUB_MAX_LENGTH:
-        raise ValueError("google_sub deve ter no maximo 255 caracteres.")
+        raise ValueError("google_sub deve ter no máximo 255 caracteres.")
     if not GOOGLE_SUB_PATTERN.fullmatch(normalized):
-        raise ValueError("google_sub contem caracteres invalidos.")
+        raise ValueError("google_sub contém caracteres inválidos.")
     return normalized
 
 
@@ -55,15 +55,15 @@ def validate_strong_password(value: str) -> str:
     if len(value) < PASSWORD_MIN_LENGTH:
         raise ValueError("A senha deve ter pelo menos 8 caracteres.")
     if len(value) > PASSWORD_MAX_LENGTH:
-        raise ValueError("A senha deve ter no maximo 128 caracteres.")
+        raise ValueError("A senha deve ter no máximo 128 caracteres.")
     if re.search(r"\s", value):
-        raise ValueError("A senha nao pode conter espacos em branco.")
+        raise ValueError("A senha não pode conter espaços em branco.")
     if not re.search(r"[A-Z]", value):
-        raise ValueError("A senha deve conter pelo menos uma letra maiuscula.")
+        raise ValueError("A senha deve conter pelo menos uma letra maiúscula.")
     if not re.search(r"[a-z]", value):
-        raise ValueError("A senha deve conter pelo menos uma letra minuscula.")
+        raise ValueError("A senha deve conter pelo menos uma letra minúscula.")
     if not re.search(r"\d", value):
-        raise ValueError("A senha deve conter pelo menos um numero.")
+        raise ValueError("A senha deve conter pelo menos um número.")
     if not SPECIAL_CHAR_PATTERN.search(value):
         raise ValueError("A senha deve conter pelo menos um caractere especial.")
     return value

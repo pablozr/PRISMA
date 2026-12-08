@@ -16,6 +16,7 @@ PROJECT_TITLE_MAX_LENGTH = 255
 PROJECT_DESCRIPTION_MIN_LENGTH = 10
 PROJECT_DESCRIPTION_MAX_LENGTH = 10000
 PROJECT_SEARCH_MAX_LENGTH = 255
+PROJECT_FACET_VALUE_MAX_LENGTH = 120
 
 
 class BaseProjectRequestModel(BaseModel):
@@ -40,10 +41,14 @@ class ProjectListQueryRequest(BaseProjectRequestModel):
     centro_ids: Optional[list[int]] = None
     unidade_ids: Optional[list[int]] = None
     curso_ids: Optional[list[int]] = None
+    tipos: Optional[list[str]] = Field(default=None, max_length=50)
+    situacoes: Optional[list[str]] = Field(default=None, max_length=50)
+    ano: Optional[int] = Field(default=None, ge=1900, le=2100)
     ordenacao: Literal["titulo_asc", "titulo_desc", "data_desc"] = PROJECTS_DEFAULT_SORT
     page: int = Field(default=PROJECTS_DEFAULT_PAGE, ge=1)
     page_size: int = Field(default=PROJECTS_DEFAULT_PAGE_SIZE, ge=1, le=PROJECTS_MAX_PAGE_SIZE)
     somente_habilitados: bool = PROJECTS_DEFAULT_ONLY_ENABLED
+    incluir_facetas: bool = False
 
     @field_validator("q")
     @classmethod
@@ -63,6 +68,18 @@ class ProjectListQueryRequest(BaseProjectRequestModel):
         normalized = sorted(set(value))
         if any(item <= 0 for item in normalized):
             raise ValueError("Os IDs devem ser inteiros positivos.")
+
+        return normalized or None
+
+    @field_validator("tipos", "situacoes")
+    @classmethod
+    def normalize_text_values(cls, value: Optional[list[str]]) -> Optional[list[str]]:
+        if value is None:
+            return None
+
+        normalized = sorted({item.strip() for item in value if item.strip()})
+        if any(len(item) > PROJECT_FACET_VALUE_MAX_LENGTH for item in normalized):
+            raise ValueError(f"Cada valor deve ter no maximo {PROJECT_FACET_VALUE_MAX_LENGTH} caracteres.")
 
         return normalized or None
 
@@ -92,6 +109,10 @@ def build_project_list_query_request(
     page: int = PROJECTS_DEFAULT_PAGE,
     page_size: int = PROJECTS_DEFAULT_PAGE_SIZE,
     somente_habilitados: bool = PROJECTS_DEFAULT_ONLY_ENABLED,
+    incluir_facetas: bool = False,
+    tipos: Optional[List[str]] = None,
+    situacoes: Optional[List[str]] = None,
+    ano: Optional[int] = None,
 ) -> ProjectListQueryRequest:
     return ProjectListQueryRequest(
         q=q,
@@ -99,10 +120,14 @@ def build_project_list_query_request(
         centro_ids=centro_ids,
         unidade_ids=unidade_ids,
         curso_ids=curso_ids,
+        tipos=tipos,
+        situacoes=situacoes,
+        ano=ano,
         ordenacao=ordenacao,
         page=page,
         page_size=page_size,
         somente_habilitados=somente_habilitados,
+        incluir_facetas=incluir_facetas,
     )
 
 

@@ -22,6 +22,7 @@ from repositories.project.project_repository import (
     create_project_assignment,
     deactivate_project_assignment,
     get_public_project_by_id,
+    get_public_project_facets,
     get_public_projects,
     get_user_managed_project_by_id,
     get_user_managed_projects,
@@ -74,10 +75,29 @@ async def list_projects(
             page_size=query.page_size,
             somente_habilitados=query.somente_habilitados,
             q=query.q,
+            tipos=query.tipos,
+            situacoes=query.situacoes,
+            ano=query.ano,
         )
         encoded_projects = jsonable_encoder(projects)
 
         pagination = build_pagination(query.page, query.page_size, total)
+
+        extra: dict = {}
+        if query.incluir_facetas:
+            facets = await get_public_project_facets(
+                conn=conn,
+                area_ids=query.area_ids,
+                centro_ids=query.centro_ids,
+                unidade_ids=query.unidade_ids,
+                curso_ids=query.curso_ids,
+                q=query.q,
+                tipos=query.tipos,
+                situacoes=query.situacoes,
+                ano=query.ano,
+            )
+            total_catalogo = facets.pop("total_catalogo")
+            extra = {"facetas": facets, "total_catalogo": total_catalogo}
 
         if not encoded_projects:
             return service_response(
@@ -86,6 +106,7 @@ async def list_projects(
                 data={
                     "projetos": [],
                     "paginacao": pagination,
+                    **extra,
                 },
             )
 
@@ -95,6 +116,7 @@ async def list_projects(
             data={
                 "projetos": encoded_projects,
                 "paginacao": pagination,
+                **extra,
             },
         )
     except Exception as e:
@@ -105,11 +127,11 @@ async def list_projects(
 async def get_project_detail(conn: asyncpg.Connection, project_id: int) -> dict:
     try:
         if project_id <= 0:
-            return service_response(False, "Projeto invalido.")
+            return service_response(False, "Projeto inválido.")
 
         project = await get_public_project_by_id(conn, project_id)
         if not project:
-            return service_response(False, "Projeto nao encontrado.")
+            return service_response(False, "Projeto não encontrado.")
 
         encoded_project = jsonable_encoder(project)
 
@@ -127,7 +149,7 @@ async def list_my_projects(
     try:
         auth_context = extract_authenticated_user_context(user)
         if not auth_context:
-            return service_response(False, "Usuario autenticado invalido.")
+            return service_response(False, "Usuário autenticado inválido.")
 
         user_id, user_role = auth_context
 
@@ -148,7 +170,7 @@ async def list_my_projects(
         if not encoded_projects:
             return service_response(
                 True,
-                "Nenhum projeto encontrado para o usuario autenticado.",
+                "Nenhum projeto encontrado para o usuário autenticado.",
                 data={
                     "projetos": [],
                     "paginacao": pagination,
@@ -157,7 +179,7 @@ async def list_my_projects(
 
         return service_response(
             True,
-            "Projetos do usuario recuperados com sucesso.",
+            "Projetos do usuário recuperados com sucesso.",
             data={
                 "projetos": encoded_projects,
                 "paginacao": pagination,
@@ -165,22 +187,22 @@ async def list_my_projects(
         )
     except Exception as e:
         logger.exception(e)
-        return service_response(False, "Erro ao recuperar projetos do usuario.")
+        return service_response(False, "Erro ao recuperar projetos do usuário.")
 
 
 async def get_my_project_detail(conn: asyncpg.Connection, user: dict, project_id: int) -> dict:
     try:
         if project_id <= 0:
-            return service_response(False, "Projeto invalido.")
+            return service_response(False, "Projeto inválido.")
 
         auth_context = extract_authenticated_user_context(user)
         if not auth_context:
-            return service_response(False, "Usuario autenticado invalido.")
+            return service_response(False, "Usuário autenticado inválido.")
 
         user_id, user_role = auth_context
         project = await get_user_managed_project_by_id(conn, project_id, user_id, user_role)
         if not project:
-            return service_response(False, "Projeto nao encontrado ou sem permissao.")
+            return service_response(False, "Projeto não encontrado ou sem permissão.")
 
         project["access"] = {"can_edit": True, "role": user_role}
         return service_response(
@@ -201,18 +223,18 @@ async def update_my_project(
 ) -> dict:
     try:
         if project_id <= 0:
-            return service_response(False, "Projeto invalido.")
+            return service_response(False, "Projeto inválido.")
 
         auth_context = extract_authenticated_user_context(user)
         if not auth_context:
-            return service_response(False, "Usuario autenticado invalido.")
+            return service_response(False, "Usuário autenticado inválido.")
 
         user_id, user_role = auth_context
         allowed_columns = {"descricao", "descricao_curta"}
         filtered = {k: v for k, v in data.model_dump(exclude_unset=True).items() if k in allowed_columns}
 
         if not filtered:
-            return service_response(False, "Nenhum campo valido informado para atualizacao.")
+            return service_response(False, "Nenhum campo válido informado para atualização.")
 
         db_column_map = {
             "descricao": "local_description",
@@ -232,7 +254,7 @@ async def update_my_project(
             allowed_fields=allowed_fields,
         )
         if not updated_project:
-            return service_response(False, "Projeto nao encontrado ou sem permissao.")
+            return service_response(False, "Projeto não encontrado ou sem permissão.")
 
         return service_response(
             True,
@@ -253,25 +275,25 @@ async def upload_project_logo(
     saved_file: Path | None = None
     try:
         if project_id <= 0:
-            return service_response(False, "Projeto invalido.")
+            return service_response(False, "Projeto inválido.")
 
         auth_context = extract_authenticated_user_context(user)
         if not auth_context:
-            return service_response(False, "Usuario autenticado invalido.")
+            return service_response(False, "Usuário autenticado inválido.")
 
         user_id, user_role = auth_context
         image = data.image
         content_type = (image.content_type or "").lower()
         extension = ALLOWED_PROJECT_COVER_TYPES.get(content_type)
         if not extension:
-            return service_response(False, "Formato de imagem invalido. Use JPG, PNG, WEBP ou GIF.")
+            return service_response(False, "Formato de imagem inválido. Use JPG, PNG, WEBP ou GIF.")
 
         contents = await image.read()
         if not contents:
-            return service_response(False, "Imagem invalida.")
+            return service_response(False, "Imagem inválida.")
 
         if len(contents) > PROJECT_COVER_MAX_BYTES:
-            return service_response(False, "Imagem muito grande. O tamanho maximo e 5MB.")
+            return service_response(False, "Imagem muito grande. O tamanho máximo é 5MB.")
 
         upload_dir = Path(PROJECT_COVER_UPLOAD_DIR)
         upload_dir.mkdir(parents=True, exist_ok=True)
@@ -291,7 +313,7 @@ async def upload_project_logo(
         )
         if not logo:
             saved_file.unlink(missing_ok=True)
-            return service_response(False, "Projeto nao encontrado ou sem permissao.")
+            return service_response(False, "Projeto não encontrado ou sem permissão.")
 
         _delete_project_cover_file(logo.get("previous_image_url"))
 
@@ -316,18 +338,18 @@ async def create_my_project_assignment(
 ) -> dict:
     try:
         if project_id <= 0:
-            return service_response(False, "Projeto invalido.")
+            return service_response(False, "Projeto inválido.")
 
         auth_context = extract_authenticated_user_context(user)
         if not auth_context:
-            return service_response(False, "Usuario autenticado invalido.")
+            return service_response(False, "Usuário autenticado inválido.")
 
         user_id, user_role = auth_context
         if not descricao:
-            return service_response(False, "Descricao da atribuicao invalida.")
+            return service_response(False, "Descrição da atribuição inválida.")
 
         if not curso_ids:
-            return service_response(False, "Informe ao menos um curso valido.")
+            return service_response(False, "Informe ao menos um curso válido.")
 
         async with conn.transaction():
             assignment_result = await create_project_assignment(
@@ -340,18 +362,18 @@ async def create_my_project_assignment(
             )
 
             if not assignment_result["has_project_access"]:
-                raise ValueError("Projeto nao encontrado ou sem permissao.")
+                raise ValueError("Projeto não encontrado ou sem permissão.")
 
             if assignment_result["valid_course_count"] != assignment_result["requested_course_count"]:
                 raise ValueError("Todos os cursos devem estar vinculados ao projeto.")
 
             assignment = assignment_result.get("assignment")
             if not assignment:
-                raise ValueError("Nao foi possivel criar a atribuicao.")
+                raise ValueError("Não foi possível criar a atribuição.")
 
         return service_response(
             True,
-            "Atribuicao criada com sucesso.",
+            "Atribuição criada com sucesso.",
             data={"atribuicao": {
                 "atribuicao_id": assignment["id"],
                 "projeto_id": assignment["project_id"],
@@ -364,7 +386,7 @@ async def create_my_project_assignment(
         return service_response(False, str(e))
     except Exception as e:
         logger.exception(e)
-        return service_response(False, "Erro ao criar atribuicao do projeto.")
+        return service_response(False, "Erro ao criar atribuição do projeto.")
 
 
 async def create_my_project_opportunity(
@@ -393,11 +415,11 @@ async def delete_my_project_assignment(
 ) -> dict:
     try:
         if assignment_id <= 0:
-            return service_response(False, "Atribuicao invalida.")
+            return service_response(False, "Atribuição inválida.")
 
         auth_context = extract_authenticated_user_context(user)
         if not auth_context:
-            return service_response(False, "Usuario autenticado invalido.")
+            return service_response(False, "Usuário autenticado inválido.")
 
         user_id, user_role = auth_context
         removed = await deactivate_project_assignment(
@@ -407,11 +429,11 @@ async def delete_my_project_assignment(
             user_role=user_role,
         )
         if not removed:
-            return service_response(False, "Atribuicao nao encontrada ou sem permissao.")
+            return service_response(False, "Atribuição não encontrada ou sem permissão.")
 
         return service_response(
             True,
-            "Atribuicao removida com sucesso.",
+            "Atribuição removida com sucesso.",
             data={
                 "atribuicao": {
                     "atribuicao_id": assignment_id,
@@ -421,7 +443,7 @@ async def delete_my_project_assignment(
         )
     except Exception as e:
         logger.exception(e)
-        return service_response(False, "Erro ao remover atribuicao do projeto.")
+        return service_response(False, "Erro ao remover atribuição do projeto.")
 
 
 async def delete_my_project_opportunity(conn: asyncpg.Connection, user: dict, opportunity_id: int) -> dict:

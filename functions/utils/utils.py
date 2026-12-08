@@ -1,5 +1,6 @@
 from typing import Any, Callable, List, Optional
 import inspect
+from urllib.parse import urlsplit
 from fastapi.encoders import jsonable_encoder
 from starlette.responses import JSONResponse
 from core.logger.logger import logger
@@ -34,8 +35,17 @@ async def default_response(
         return {"status": False, "message": "Erro interno com o servidor."}
 
 
-def service_response(status: bool, message: str, is_list: bool = None, data: dict | List[Any] = None) -> dict:
-    return {"status": status, "message": message, "data": data or ([] if is_list else {})}
+def service_response(
+        status: bool,
+        message: str,
+        is_list: bool = None,
+        data: dict | List[Any] = None,
+        status_code: int | None = None,
+) -> dict:
+    response = {"status": status, "message": message, "data": data or ([] if is_list else {})}
+    if status_code is not None:
+        response["status_code"] = status_code
+    return response
 
 
 def is_async_callable(fn: Callable) -> bool:
@@ -100,3 +110,24 @@ def build_login_success_response(access_token: str, refresh_token: str) -> dict:
         message="Login realizado com sucesso",
         data={"accessToken": access_token, "refreshToken": refresh_token},
     )
+
+
+def escape_like(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def safe_return_path(value: str | None) -> str | None:
+    if not value or len(value) > 2048:
+        return None
+    if not value.startswith("/") or value.startswith("//") or value.startswith("/\\"):
+        return None
+    if "\\" in value or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        return None
+    parts = urlsplit(value)
+    if parts.scheme or parts.netloc:
+        return None
+    if value.startswith("/signin"):
+        return None
+    return value

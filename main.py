@@ -4,6 +4,10 @@ from core.config.config import settings
 from core.http.http_client import http_client
 from core.postgresql.postgresql import postgresql
 from fastapi import FastAPI
+from fastapi.encoders import jsonable_encoder
+from pydantic import ValidationError
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from core.redis.redis_cache import redis_cache
 from routes.auth.router import router as auth_router
@@ -36,6 +40,16 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan, openapi_url=OPENAPI_URL)
+
+
+# Modelos pydantic montados dentro das rotas (ex.: filtros de query) levantam ValidationError fora do
+# fluxo de validação do FastAPI; sem este handler viravam 500.
+@app.exception_handler(ValidationError)
+async def pydantic_validation_exception_handler(request: Request, exc: ValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(exc.errors(include_url=False, include_context=False))},
+    )
 
 app.add_middleware(
     CORSMiddleware,

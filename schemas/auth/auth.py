@@ -26,7 +26,7 @@ class UserLoginRequest(BaseRequestModel):
     @classmethod
     def validate_password(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("A senha e obrigatoria.")
+            raise ValueError("A senha é obrigatória.")
         return value
 
 
@@ -42,5 +42,5 @@ class RefreshTokenRequest(BaseRequestModel):
     def validate_refresh_token(cls, value: str) -> str:
         normalized = value.strip()
         if not normalized:
-            raise ValueError("Token de atualizacao ausente.")
+            raise ValueError("Token de atualização ausente.")
         return normalized

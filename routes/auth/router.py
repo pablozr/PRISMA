@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import urlsplit
 
 import asyncpg
 import redis
@@ -6,6 +7,7 @@ from fastapi import APIRouter, Request, Depends
 from starlette.responses import JSONResponse, RedirectResponse
 
 from core.config.config import COOKIE_AUTH, COOKIE_AUTH_REFRESH, settings
+from functions.utils.utils import safe_return_path
 from core.cookies.cookies import set_auth_cookies
 from core.postgresql.postgresql import postgresql
 from core.redis.redis_cache import redis_cache
@@ -24,6 +26,14 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
+def _frontend_success_url(return_path: str | None) -> str:
+    path = safe_return_path(return_path)
+    if not path:
+        return settings.FRONTEND_AUTH_SUCCESS_URL
+    parts = urlsplit(settings.FRONTEND_AUTH_SUCCESS_URL)
+    return f"{parts.scheme}://{parts.netloc}{path}"
+
+
 def _frontend_auth_error_url(error: str) -> str:
     separator = "&" if "?" in settings.FRONTEND_AUTH_ERROR_URL else "?"
     return f"{settings.FRONTEND_AUTH_ERROR_URL}{separator}error={error}"
@@ -38,7 +48,7 @@ async def login(
     response = await auth_login(conn, redis_client, data)
 
     if not response["status"]:
-        return JSONResponse(status_code=400, content={"detail": response["message"]})
+        return JSONResponse(status_code=response.get("status_code", 400), content={"detail": response["message"]})
 
     access_token = response["data"].pop("accessToken")
     refresh_token = response["data"].pop("refreshToken")
@@ -48,8 +58,11 @@ async def login(
 
     return resp
 @router.get("/google/start", dependencies=LOGIN_RATE_LIMIT_DEPS)
-async def google_oauth_start(redis_client: redis.Redis = Depends(redis_cache.get_redis)):
-    response = await auth_google_oauth_start(redis_client)
+async def google_oauth_start(
+        return_url: str | None = None,
+        redis_client: redis.Redis = Depends(redis_cache.get_redis),
+):
+    response = await auth_google_oauth_start(redis_client, return_url)
     if not response["status"]:
         return RedirectResponse(_frontend_auth_error_url("google_auth_failed"), status_code=302)
 
@@ -79,7 +92,7 @@ async def google_oauth_callback(
         logger.error("Google OAuth callback completed without session tokens")
         return RedirectResponse(_frontend_auth_error_url("google_auth_failed"), status_code=302)
 
-    redirect_response = RedirectResponse(settings.FRONTEND_AUTH_SUCCESS_URL, status_code=302)
+    redirect_response = RedirectResponse(_frontend_success_url(response["data"].get("returnPath")), status_code=302)
     set_auth_cookies(redirect_response, access_token, refresh_token, session_id)
     return redirect_response
 

@@ -59,15 +59,15 @@ class GoogleOAuthClient:
         )
 
         if payload.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
-            raise ValueError("Google issuer invalido")
+            raise ValueError("Emissor do Google inválido")
         if payload.get("nonce") != expected_nonce:
-            raise ValueError("Google nonce invalido")
+            raise ValueError("Nonce do Google inválido")
         if payload.get("email_verified") is not True:
-            raise ValueError("Email Google nao verificado")
+            raise ValueError("E-mail do Google não verificado")
 
         email = payload.get("email")
         if not email or not is_allowed_domain(email, payload.get("hd")):
-            raise ValueError("Dominio de email nao permitido")
+            raise ValueError("Domínio de e-mail não permitido")
 
         return payload
 

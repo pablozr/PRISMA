@@ -107,3 +107,15 @@ def test_cookies_are_secure_in_production(monkeypatch) -> None:
 
     assert len(headers) == 2
     assert all("Secure" in header for header in headers)
+
+
+def test_cookie_max_age_follows_token_settings(monkeypatch) -> None:
+    headers = _auth_cookie_headers(monkeypatch, "development")
+
+    assert "Max-Age=1800" in next(h for h in headers if h.startswith("auth="))
+    assert "Max-Age=604800" in next(h for h in headers if h.startswith("refresh="))
+
+    monkeypatch.setattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 5)
+    headers = _auth_cookie_headers(monkeypatch, "development")
+
+    assert "Max-Age=300" in next(h for h in headers if h.startswith("auth="))

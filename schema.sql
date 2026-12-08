@@ -106,7 +106,7 @@ CREATE TABLE project_keywords (
   PRIMARY KEY (project_id, position)
 );
 
-CREATE INDEX idx_projects_description_trgm ON projects USING gin ((COALESCE(local_short_description, source_summary)) gin_trgm_ops);
+-- busca do catálogo: ver migration_catalogue_search.sql
 
 -- Participação recebida do SIE. project_assignments não é reutilizada:
 -- participação representa pessoa/vínculo; oportunidade é conteúdo local.
