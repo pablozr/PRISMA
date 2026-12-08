@@ -2,6 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from unittest.mock import ANY, AsyncMock
 
+import asyncpg
 import pytest
 
 from services.sie import sync_service
@@ -123,6 +124,17 @@ def test_invalid_row_is_skipped_and_marks_run_partial(mocks) -> None:
 
     assert upserted_rows(upsert_project_bundle) == [1]
     finish_sync_run.assert_awaited_once_with(ANY, 17, "partial", 1, 2, 1, 1, "1 invalid SIE row(s) skipped")
+
+
+def test_database_error_on_one_row_is_skipped_without_aborting(mocks) -> None:
+    _, finish_sync_run, upsert_project_bundle = mocks
+    upsert_project_bundle.side_effect = [asyncpg.UniqueViolationError("dup"), None]
+    client = FakeClient({1: [{"id": 1}], 2: [{"id": 2}]}, max_id=2)
+
+    asyncio.run(sync_service.synchronize_sie(Pool(), client, 10, 100))
+
+    assert upsert_project_bundle.await_count == 2
+    assert finish_sync_run.await_args.args[2] == "partial"
 
 
 def test_failed_sync_persists_a_sanitized_error_summary(monkeypatch) -> None:

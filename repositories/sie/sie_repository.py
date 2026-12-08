@@ -124,13 +124,16 @@ async def upsert_project_bundle(
         """SELECT id FROM people
            WHERE source_identity_key=$1
                OR ($2::CITEXT IS NOT NULL AND institutional_email=$2)
+           ORDER BY (source_identity_key=$1) DESC
             LIMIT 1""",
         participation["source_identity_key"], participation["institutional_email"],
     )
     if person_id:
         await conn.execute(
             """UPDATE people SET full_name=$2,
-                  institutional_email=COALESCE(institutional_email,$3),
+                  institutional_email=COALESCE(institutional_email, CASE WHEN NOT EXISTS (
+                      SELECT 1 FROM people other WHERE other.institutional_email=$3 AND other.id<>$1
+                  ) THEN $3 END),
                   profile=CASE WHEN $4='professor' THEN 'professor'
                                WHEN profile='professor' THEN 'professor'
                                WHEN $4='tecnico' THEN 'tecnico' ELSE profile END,

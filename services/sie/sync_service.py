@@ -20,7 +20,7 @@ async def _store_rows(
                     # Savepoint per row so a failed upsert leaves no partial bundle behind.
                     async with conn.transaction():
                         await upsert_project_bundle(conn, sync_run_id, project, participation)
-                except (KeyError, TypeError, ValueError):
+                except (KeyError, TypeError, ValueError, asyncpg.PostgresError):
                     invalid_rows += 1
                     continue
                 project_ids.add(project["sie_project_id"])
