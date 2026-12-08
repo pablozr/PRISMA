@@ -21,14 +21,26 @@ class SIEClient:
             raise RuntimeError("SIE authentication response has no access token")
         return token
 
-    async def fetch_page(self, token: str, start: int, end: int) -> dict:
+    async def _get_report(self, token: str, params: dict) -> dict:
         response = await self._http_client.get(
             f"{self._base_url}/acesso_sie/acesso/{self.report_name}",
             headers={"Authorization": f"Bearer {token}"},
-            params={"min": start, "max": end},
+            params=params,
         )
         response.raise_for_status()
         payload = response.json()
         if not isinstance(payload.get("data"), list):
             raise RuntimeError("SIE report response has no data list")
         return payload
+
+    async def fetch_max_project_id(self, token: str) -> int | None:
+        payload = await self._get_report(token, {"min": 0, "max": 1, "order_by": "-id_projeto"})
+        data = payload["data"]
+        return int(data[0]["id_projeto"]) if data else None
+
+    async def fetch_project_range(self, token: str, start_id: int, end_id: int, row_limit: int) -> dict:
+        """The API is Django-backed with no stable ordering, so rows are sliced by id_projeto."""
+        return await self._get_report(
+            token,
+            {"min": 0, "max": row_limit, "id_projeto__gte": start_id, "id_projeto__lt": end_id},
+        )

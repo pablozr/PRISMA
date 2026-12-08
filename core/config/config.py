@@ -44,7 +44,9 @@ class Settings(BaseSettings):
     SIE_API_BASE_URL: str = "https://api.unirio.br/api/v2"
     SIE_EMAIL: str | None = None
     SIE_PASSWORD: str | None = None
-    SIE_SYNC_PAGE_SIZE: int = 500
+    SIE_SYNC_PROJECT_ID_STEP: int = Field(default=1000, gt=0)
+    SIE_SYNC_SLICE_ROW_LIMIT: int = Field(default=20000, gt=0)
+    SIE_HTTP_TIMEOUT_SECONDS: float = Field(default=120.0, gt=0)
     SIE_SYNC_INTERVAL_DAYS: int = 15
     SIE_SYNC_RETRY_SECONDS: int = 300
 
