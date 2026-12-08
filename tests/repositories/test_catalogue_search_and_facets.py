@@ -53,6 +53,32 @@ def test_public_catalogue_without_search_does_not_use_unaccent() -> None:
     assert "f_unaccent" not in conn.fetch.await_args.args[0]
 
 
+def test_managed_projects_search_is_unaccented_and_covers_related_fields() -> None:
+    conn = _conn()
+    asyncio.run(project_repository.get_user_managed_projects(conn, 7, "professor", 1, 20, "saude"))
+
+    for call in (conn.fetchval.await_args, conn.fetch.await_args):
+        sql = call.args[0]
+        for fragment in (
+            "f_unaccent(",
+            "p.process_code",
+            "organizational_units",
+            "project_areas",
+            "project_edit_permissions",
+            "ESCAPE '\\'",
+        ):
+            assert fragment in sql
+        assert call.args[1] == 7
+        assert "saude" in call.args[1:]
+
+
+def test_managed_projects_without_search_does_not_use_unaccent() -> None:
+    conn = _conn()
+    asyncio.run(project_repository.get_user_managed_projects(conn, 7, "professor", 1, 20, None))
+    assert "f_unaccent" not in conn.fetchval.await_args.args[0]
+    assert "f_unaccent" not in conn.fetch.await_args.args[0]
+
+
 def test_facets_exclude_their_own_dimension_only() -> None:
     conn = _conn()
     conn.fetch = AsyncMock(side_effect=lambda *args: [{"id": 2, "total": 3}])
@@ -113,3 +139,30 @@ def test_list_projects_without_flag_skips_facets(monkeypatch) -> None:
     facets_mock.assert_not_awaited()
     assert "facetas" not in response["data"]
     assert "total_catalogo" not in response["data"]
+
+
+def test_search_clause_splits_terms_into_and_of_blocks() -> None:
+    params: list[object] = []
+    clause = project_repository._search_clause(params, "saude 4")
+
+    assert clause.startswith(" AND (")
+    assert params == ["saude", "4"]
+    assert clause.count("f_unaccent(p.title)") == 2
+    assert ") AND (f_unaccent(p.title)" in clause
+    assert "$1" in clause and "$2" in clause
+
+
+def test_search_clause_ignores_extra_whitespace_and_limits_terms() -> None:
+    params: list[object] = []
+    project_repository._search_clause(params, "  saude 	  escolas  ")
+    assert params == ["saude", "escolas"]
+
+    params = []
+    project_repository._search_clause(params, " ".join(str(i) for i in range(20)))
+    assert len(params) == project_repository.MAX_SEARCH_TERMS
+
+
+def test_search_clause_with_only_whitespace_adds_nothing() -> None:
+    params: list[object] = []
+    assert project_repository._search_clause(params, "   	 ") == ""
+    assert params == []

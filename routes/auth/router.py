@@ -48,7 +48,7 @@ async def login(
     response = await auth_login(conn, redis_client, data)
 
     if not response["status"]:
-        return JSONResponse(status_code=400, content={"detail": response["message"]})
+        return JSONResponse(status_code=response.get("status_code", 400), content={"detail": response["message"]})
 
     access_token = response["data"].pop("accessToken")
     refresh_token = response["data"].pop("refreshToken")

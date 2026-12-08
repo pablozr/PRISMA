@@ -6,7 +6,7 @@ import redis
 
 from core.config.config import settings
 from core.logger.logger import logger
-from core.security.hashing import verify_password
+from core.security.hashing import hash_password, verify_password
 from core.security.security import create_token, decode_access_token
 from functions.utils.utils import build_login_success_response, extract_user_identity, safe_return_path, service_response
 from repositories.people.people_repository import (
@@ -104,25 +104,32 @@ async def _find_or_create_google_user(conn: asyncpg.Connection, google_user: dic
     return await create_google_default_user(conn, email, full_name, google_sub)
 
 
+_TIMING_DUMMY_HASH = hash_password("prisma-login-timing-dummy")
+
+
 async def login(conn: asyncpg.Connection, redis_client: redis.Redis, login_data: UserLoginRequest) -> dict:
     try:
         user_record = await get_active_user_with_password_by_email(conn, login_data.email)
-        if not user_record:
-            return service_response(status=False, message="Email ou senha incorretos")
+        password_hash = user_record["password_hash"] if user_record else None
+        # Sempre roda o bcrypt (com hash falso se não houver conta/senha) para o tempo de resposta não revelar quem tem conta.
+        password_ok = verify_password(login_data.password, password_hash or _TIMING_DUMMY_HASH)
+        if not password_hash or not password_ok:
+            return service_response(status=False, message="E-mail ou senha incorretos")
 
         if user_record["role"] != "admin":
-            return service_response(status=False, message="Erro interno")
-
-        password_hash = user_record["password_hash"]
-        if not password_hash or not verify_password(login_data.password, password_hash):
-            return service_response(status=False, message="Email ou senha incorretos")
+            return service_response(
+                status=False,
+                message="O acesso com e-mail e senha é exclusivo da administração. "
+                        "Professores e estudantes entram com a conta Google institucional.",
+                status_code=403,
+            )
 
         access_token, refresh_token = await _create_session_tokens(dict(user_record), redis_client)
         await update_user_last_login(conn, user_record["id"])
         return build_login_success_response(access_token, refresh_token)
     except Exception as e:
         logger.exception(e)
-        return service_response(status=False, message="Erro interno")
+        return service_response(status=False, message="Erro interno. Tente novamente em instantes.", status_code=500)
 async def logout(redis_client: redis.Redis, session_id: str | None) -> dict:
     try:
         await cache_service.delete_by_key(f"session:{session_id}", redis_client)

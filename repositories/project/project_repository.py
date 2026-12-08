@@ -9,6 +9,39 @@ from functions.utils.utils import escape_like
 PUBLIC_CATALOGUE_FILTER = "p.is_visible = TRUE AND p.publication_status = 'published'"
 
 
+MAX_SEARCH_TERMS = 8
+
+
+def _search_term_block(params: list[object], term: str) -> str:
+    params.append(escape_like(term))
+    pattern = f"(SELECT '%' || f_unaccent(${len(params)}) || '%')"
+    like = f"ILIKE {pattern} ESCAPE '\\'"
+    return (
+        "("
+        f"f_unaccent(p.title) {like}"
+        f" OR f_unaccent(COALESCE(p.process_code, '')) {like}"
+        f" OR f_unaccent(COALESCE(p.local_short_description, '')) {like}"
+        f" OR f_unaccent(COALESCE(p.source_summary, '')) {like}"
+        " OR EXISTS (SELECT 1 FROM organizational_units su"
+        f" WHERE su.id IN (p.center_id, p.executing_unit_id) AND f_unaccent(su.name) {like})"
+        " OR EXISTS (SELECT 1 FROM project_area_links sal JOIN project_areas sa ON sa.id=sal.area_id"
+        f" WHERE sal.project_id=p.id AND f_unaccent(sa.name) {like})"
+        " OR EXISTS (SELECT 1 FROM project_participations spp JOIN people spe ON spe.id=spp.person_id"
+        " WHERE spp.project_id=p.id AND spp.is_active=TRUE"
+        " AND LOWER(spp.participant_function)='coordenador'"
+        f" AND spe.institutional_email IS NOT NULL AND f_unaccent(spe.full_name) {like})"
+        ")"
+    )
+
+
+def _search_clause(params: list[object], q: str) -> str:
+    terms = q.split()[:MAX_SEARCH_TERMS]
+    if not terms:
+        return ""
+    blocks = [_search_term_block(params, term) for term in terms]
+    return " AND (" + " AND ".join(blocks) + ")"
+
+
 def _public_filters_where(
     params: list[object],
     *,
@@ -20,25 +53,7 @@ def _public_filters_where(
 ) -> str:
     where = PUBLIC_CATALOGUE_FILTER
     if q:
-        params.append(escape_like(q))
-        pattern = f"(SELECT '%' || f_unaccent(${len(params)}) || '%')"
-        like = f"ILIKE {pattern} ESCAPE '\\'"
-        where += (
-            " AND ("
-            f"f_unaccent(p.title) {like}"
-            f" OR f_unaccent(COALESCE(p.process_code, '')) {like}"
-            f" OR f_unaccent(COALESCE(p.local_short_description, '')) {like}"
-            f" OR f_unaccent(COALESCE(p.source_summary, '')) {like}"
-            " OR EXISTS (SELECT 1 FROM organizational_units su"
-            f" WHERE su.id IN (p.center_id, p.executing_unit_id) AND f_unaccent(su.name) {like})"
-            " OR EXISTS (SELECT 1 FROM project_area_links sal JOIN project_areas sa ON sa.id=sal.area_id"
-            f" WHERE sal.project_id=p.id AND f_unaccent(sa.name) {like})"
-            " OR EXISTS (SELECT 1 FROM project_participations spp JOIN people spe ON spe.id=spp.person_id"
-            " WHERE spp.project_id=p.id AND spp.is_active=TRUE"
-            " AND LOWER(spp.participant_function)='coordenador'"
-            f" AND spe.institutional_email IS NOT NULL AND f_unaccent(spe.full_name) {like})"
-            ")"
-        )
+        where += _search_clause(params, q)
     if area_ids:
         params.append(area_ids)
         where += f" AND EXISTS (SELECT 1 FROM project_area_links pal WHERE pal.project_id=p.id AND pal.area_id=ANY(${len(params)}::BIGINT[]))"
@@ -241,10 +256,7 @@ async def get_user_managed_projects(conn: asyncpg.Connection, user_id: int, user
     else:
         params.append(user_id)
         access = "EXISTS (SELECT 1 FROM project_edit_permissions pep JOIN people person ON person.id=pep.person_id WHERE pep.project_id=p.id AND pep.is_active=TRUE AND person.user_id=$1)"
-    query_filter = ""
-    if q:
-        params.append(escape_like(q))
-        query_filter = f" AND p.title ILIKE ('%' || ${len(params)} || '%') ESCAPE '\\'"
+    query_filter = _search_clause(params, q) if q else ""
     total = await conn.fetchval(f"SELECT COUNT(*) FROM projects p WHERE {access}{query_filter}", *params)
     params.extend([page_size, (page - 1) * page_size])
     rows = await conn.fetch(

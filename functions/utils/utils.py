@@ -35,8 +35,17 @@ async def default_response(
         return {"status": False, "message": "Erro interno com o servidor."}
 
 
-def service_response(status: bool, message: str, is_list: bool = None, data: dict | List[Any] = None) -> dict:
-    return {"status": status, "message": message, "data": data or ([] if is_list else {})}
+def service_response(
+        status: bool,
+        message: str,
+        is_list: bool = None,
+        data: dict | List[Any] = None,
+        status_code: int | None = None,
+) -> dict:
+    response = {"status": status, "message": message, "data": data or ([] if is_list else {})}
+    if status_code is not None:
+        response["status_code"] = status_code
+    return response
 
 
 def is_async_callable(fn: Callable) -> bool:
