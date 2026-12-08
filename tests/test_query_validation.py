@@ -34,6 +34,10 @@ def client():
         "/projects?ordenacao=xyz",
         "/projects?area_ids=-1",
         "/projects?incluir_facetas=abc",
+        "/projects?ano=1800",
+        "/projects?ano=2200",
+        "/projects?ano=abc",
+        "/projects?tipos=" + "x" * 121,
         "/me/projects?page=0",
         "/admin/users?page_size=1000",
         "/admin/projects?page=0",
@@ -56,6 +60,18 @@ def test_valid_query_params_return_200(client, monkeypatch) -> None:
     )
 
     response = client.get(f"{API_PREFIX}/projects?page=1")
+
+    assert response.status_code == 200
+
+
+def test_new_project_filters_return_200(client, monkeypatch) -> None:
+    monkeypatch.setattr(
+        projects_router,
+        "list_projects",
+        AsyncMock(return_value={"status": True, "message": "ok", "data": {}}),
+    )
+
+    response = client.get(f"{API_PREFIX}/projects?tipos=Ensino&situacoes=Em%20andamento&ano=2024")
 
     assert response.status_code == 200
 

@@ -1,5 +1,6 @@
 import copy
 import json
+from datetime import date
 from typing import Optional
 
 import asyncpg
@@ -29,7 +30,7 @@ def _search_term_block(params: list[object], term: str) -> str:
         " OR EXISTS (SELECT 1 FROM project_participations spp JOIN people spe ON spe.id=spp.person_id"
         " WHERE spp.project_id=p.id AND spp.is_active=TRUE"
         " AND LOWER(spp.participant_function)='coordenador'"
-        f" AND spe.institutional_email IS NOT NULL AND f_unaccent(spe.full_name) {like})"
+        f" AND f_unaccent(spe.full_name) {like})"
         ")"
     )
 
@@ -50,6 +51,9 @@ def _public_filters_where(
     centro_ids: Optional[list[int]],
     unidade_ids: Optional[list[int]],
     curso_ids: Optional[list[int]],
+    tipos: Optional[list[str]] = None,
+    situacoes: Optional[list[str]] = None,
+    ano: Optional[int] = None,
 ) -> str:
     where = PUBLIC_CATALOGUE_FILTER
     if q:
@@ -66,6 +70,22 @@ def _public_filters_where(
     if curso_ids:
         params.append(curso_ids)
         where += f" AND EXISTS (SELECT 1 FROM project_course_links pcl WHERE pcl.project_id=p.id AND pcl.course_id=ANY(${len(params)}::BIGINT[]))"
+    if tipos:
+        params.append(tipos)
+        where += f" AND p.source_type=ANY(${len(params)}::TEXT[])"
+    if situacoes:
+        params.append(situacoes)
+        where += f" AND p.source_status=ANY(${len(params)}::TEXT[])"
+    if ano:
+        params.append(date(ano, 12, 31))
+        year_end_idx = len(params)
+        params.append(date(ano, 1, 1))
+        year_start_idx = len(params)
+        where += (
+            " AND (p.starts_at IS NOT NULL OR p.ends_at IS NOT NULL)"
+            f" AND (p.starts_at IS NULL OR p.starts_at <= ${year_end_idx}::DATE)"
+            f" AND (p.ends_at IS NULL OR p.ends_at >= ${year_start_idx}::DATE)"
+        )
     return where
 
 
@@ -112,13 +132,12 @@ def _project_contract_columns(include_opportunities: bool = True) -> str:
             'full_name', person.full_name,
             'institutional_email', person.institutional_email,
             'role', person.profile
-          ) ORDER BY person.full_name, person.id)
+          ) ORDER BY (person.institutional_email IS NULL), person.full_name, person.id)
           FROM project_participations participation
           JOIN people person ON person.id=participation.person_id
           WHERE participation.project_id=p.id
             AND participation.is_active=TRUE
             AND LOWER(participation.participant_function)='coordenador'
-            AND person.institutional_email IS NOT NULL
         ), '[]'::jsonb) AS contacts,
         jsonb_build_object(
           'summary', p.source_summary,
@@ -172,10 +191,21 @@ async def get_public_projects(
     page_size: int,
     somente_habilitados: bool,
     q: Optional[str],
+    tipos: Optional[list[str]] = None,
+    situacoes: Optional[list[str]] = None,
+    ano: Optional[int] = None,
 ) -> tuple[list[dict], int]:
     params: list[object] = []
     where = _public_filters_where(
-        params, q=q, area_ids=area_ids, centro_ids=centro_ids, unidade_ids=unidade_ids, curso_ids=curso_ids
+        params,
+        q=q,
+        area_ids=area_ids,
+        centro_ids=centro_ids,
+        unidade_ids=unidade_ids,
+        curso_ids=curso_ids,
+        tipos=tipos,
+        situacoes=situacoes,
+        ano=ano,
     )
     total = await conn.fetchval(f"SELECT COUNT(*) FROM projects p WHERE {where}", *params)
     order_by = {
@@ -207,29 +237,60 @@ async def get_public_project_facets(
     unidade_ids: Optional[list[int]],
     curso_ids: Optional[list[int]],
     q: Optional[str],
+    tipos: Optional[list[str]] = None,
+    situacoes: Optional[list[str]] = None,
+    ano: Optional[int] = None,
 ) -> dict:
-    filters = {"q": q, "area_ids": area_ids, "centro_ids": centro_ids, "unidade_ids": unidade_ids, "curso_ids": curso_ids}
+    filters = {
+        "q": q,
+        "area_ids": area_ids,
+        "centro_ids": centro_ids,
+        "unidade_ids": unidade_ids,
+        "curso_ids": curso_ids,
+        "tipos": tipos,
+        "situacoes": situacoes,
+        "ano": ano,
+    }
 
-    async def count_by(without: str, select_from: str, group_by: str, extra: str = "") -> list[dict]:
+    async def count_by(without: str, select_from: str, group_by: str, extra: str = "", key: str = "id", cast=int) -> list[dict]:
         params: list[object] = []
         where = _public_filters_where(params, **{**filters, without: None})
         rows = await conn.fetch(
             f"SELECT {group_by} AS id, COUNT(*) AS total FROM projects p {select_from} "
-            f"WHERE {where}{extra} GROUP BY {group_by}",
+            f"WHERE {where}{extra} GROUP BY {group_by} ORDER BY total DESC, id",
             *params,
         )
-        return [{"id": int(row["id"]), "total": int(row["total"])} for row in rows]
+        return [{key: cast(row["id"]), "total": int(row["total"])} for row in rows]
 
     areas = await count_by("area_ids", "JOIN project_area_links pal ON pal.project_id=p.id", "pal.area_id")
     centros = await count_by("centro_ids", "", "p.center_id", " AND p.center_id IS NOT NULL")
     unidades = await count_by("unidade_ids", "", "p.executing_unit_id", " AND p.executing_unit_id IS NOT NULL")
     cursos = await count_by("curso_ids", "JOIN project_course_links pcl ON pcl.project_id=p.id", "pcl.course_id")
+    tipos_facet = await count_by(
+        "tipos", "", "p.source_type", " AND p.source_type IS NOT NULL AND p.source_type <> ''", key="value", cast=str
+    )
+    situacoes_facet = await count_by(
+        "situacoes", "", "p.source_status", " AND p.source_status IS NOT NULL AND p.source_status <> ''", key="value", cast=str
+    )
+    year_params: list[object] = []
+    year_where = _public_filters_where(year_params, **{**filters, "ano": None})
+    year_row = await conn.fetchrow(
+        "SELECT MIN(EXTRACT(YEAR FROM COALESCE(p.starts_at, p.ends_at)))::INT AS min_year, "
+        "MAX(CASE WHEN p.ends_at IS NULL THEN GREATEST(EXTRACT(YEAR FROM p.starts_at), EXTRACT(YEAR FROM CURRENT_DATE)) "
+        "ELSE EXTRACT(YEAR FROM p.ends_at) END)::INT AS max_year "
+        f"FROM projects p WHERE {year_where} AND (p.starts_at IS NOT NULL OR p.ends_at IS NOT NULL)",
+        *year_params,
+    )
+    anos = {"min": year_row["min_year"], "max": year_row["max_year"]} if year_row else {"min": None, "max": None}
     total_catalogo = await conn.fetchval(f"SELECT COUNT(*) FROM projects p WHERE {PUBLIC_CATALOGUE_FILTER}")
     return {
         "areas": areas,
         "centros": centros,
         "unidades": unidades,
         "cursos": cursos,
+        "tipos": tipos_facet,
+        "situacoes": situacoes_facet,
+        "anos": anos,
         "total_catalogo": int(total_catalogo or 0),
     }
 

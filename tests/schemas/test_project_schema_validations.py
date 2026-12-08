@@ -63,6 +63,25 @@ def test_project_list_query_request_normalizes_ids_and_blank_query() -> None:
     assert payload.curso_ids == [1, 9]
 
 
+def test_project_list_query_request_normalizes_tipos_and_situacoes() -> None:
+    payload = ProjectListQueryRequest(tipos=[" Ensino ", "Ensino", ""], situacoes=["  ", ""], ano=2024)
+
+    assert payload.tipos == ["Ensino"]
+    assert payload.situacoes is None
+    assert payload.ano == 2024
+
+
+@pytest.mark.parametrize("ano", [1800, 2200])
+def test_project_list_query_request_rejects_ano_out_of_range(ano: int) -> None:
+    with pytest.raises(ValidationError):
+        ProjectListQueryRequest(ano=ano)
+
+
+def test_project_list_query_request_rejects_oversized_text_values() -> None:
+    with pytest.raises(ValidationError):
+        ProjectListQueryRequest(tipos=["x" * 121])
+
+
 def test_project_list_query_request_rejects_invalid_sort_option() -> None:
     with pytest.raises(ValidationError):
         ProjectListQueryRequest(ordenacao="invalida")

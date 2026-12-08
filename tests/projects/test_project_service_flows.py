@@ -62,6 +62,9 @@ def test_list_projects_uses_normalized_query(monkeypatch: pytest.MonkeyPatch) ->
         page_size=100,
         somente_habilitados=True,
         q="ciencia",
+        tipos=None,
+        situacoes=None,
+        ano=None,
     )
 
 

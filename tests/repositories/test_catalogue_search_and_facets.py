@@ -1,4 +1,5 @@
 import asyncio
+from datetime import date
 from unittest.mock import AsyncMock
 
 from repositories.project import project_repository
@@ -10,6 +11,7 @@ def _conn() -> AsyncMock:
     conn = AsyncMock()
     conn.fetchval = AsyncMock(return_value=0)
     conn.fetch = AsyncMock(return_value=[])
+    conn.fetchrow = AsyncMock(return_value=None)
     return conn
 
 
@@ -83,10 +85,11 @@ def test_facets_exclude_their_own_dimension_only() -> None:
     conn = _conn()
     conn.fetch = AsyncMock(side_effect=lambda *args: [{"id": 2, "total": 3}])
     conn.fetchval = AsyncMock(return_value=40)
+    conn.fetchrow = AsyncMock(return_value={"min_year": 1992, "max_year": 2032})
 
     result = asyncio.run(project_repository.get_public_project_facets(conn, [1], [2], None, None, None))
 
-    areas_sql, centros_sql, unidades_sql, cursos_sql = (call.args[0] for call in conn.fetch.await_args_list)
+    areas_sql, centros_sql, unidades_sql, cursos_sql = (call.args[0] for call in conn.fetch.await_args_list[:4])
     assert "pal.area_id=ANY" not in areas_sql
     assert "p.center_id=ANY" in areas_sql
     assert "p.center_id=ANY" not in centros_sql
@@ -98,7 +101,8 @@ def test_facets_exclude_their_own_dimension_only() -> None:
     assert project_repository.PUBLIC_CATALOGUE_FILTER in total_sql
     assert "ANY(" not in total_sql
 
-    assert set(result) == {"areas", "centros", "unidades", "cursos", "total_catalogo"}
+    assert set(result) == {"areas", "centros", "unidades", "cursos", "tipos", "situacoes", "anos", "total_catalogo"}
+    assert result["anos"] == {"min": 1992, "max": 2032}
     assert result["areas"] == [{"id": 2, "total": 3}]
     assert result["total_catalogo"] == 40
 
@@ -106,7 +110,7 @@ def test_facets_exclude_their_own_dimension_only() -> None:
 def _patch_service(monkeypatch, projects: list[dict]) -> tuple[AsyncMock, AsyncMock]:
     list_mock = AsyncMock(return_value=(projects, len(projects)))
     facets_mock = AsyncMock(
-        return_value={"areas": [], "centros": [], "unidades": [], "cursos": [], "total_catalogo": 40}
+        return_value={"areas": [], "centros": [], "unidades": [], "cursos": [], "tipos": [], "situacoes": [], "anos": {"min": None, "max": None}, "total_catalogo": 40}
     )
     monkeypatch.setattr(project_service, "get_public_projects", list_mock)
     monkeypatch.setattr(project_service, "get_public_project_facets", facets_mock)
@@ -118,7 +122,7 @@ def test_list_projects_includes_facets_only_when_requested(monkeypatch) -> None:
 
     response = asyncio.run(project_service.list_projects(object(), ProjectListQueryRequest(incluir_facetas=True)))
     assert response["data"]["total_catalogo"] == 40
-    assert set(response["data"]["facetas"]) == {"areas", "centros", "unidades", "cursos"}
+    assert set(response["data"]["facetas"]) == {"areas", "centros", "unidades", "cursos", "tipos", "situacoes", "anos"}
     facets_mock.assert_awaited_once()
 
 
@@ -166,3 +170,78 @@ def test_search_clause_with_only_whitespace_adds_nothing() -> None:
     params: list[object] = []
     assert project_repository._search_clause(params, "   	 ") == ""
     assert params == []
+
+
+def test_search_matches_coordinator_without_email() -> None:
+    params: list[object] = []
+    sql = project_repository._search_clause(params, "ana")
+
+    assert "coordenador" in sql
+    assert "institutional_email" not in sql
+
+
+def test_public_filters_tipos_and_situacoes_use_text_arrays() -> None:
+    params: list[object] = []
+    where = project_repository._public_filters_where(
+        params, q=None, area_ids=None, centro_ids=None, unidade_ids=None, curso_ids=None,
+        tipos=["Ensino"], situacoes=["Em andamento"],
+    )
+
+    assert params == [["Ensino"], ["Em andamento"]]
+    assert "p.source_type=ANY($1::TEXT[])" in where
+    assert "p.source_status=ANY($2::TEXT[])" in where
+
+
+def test_public_filters_ano_requires_overlap_and_some_date() -> None:
+    params: list[object] = []
+    where = project_repository._public_filters_where(
+        params, q=None, area_ids=None, centro_ids=None, unidade_ids=None, curso_ids=None, ano=2024
+    )
+
+    assert params == [date(2024, 12, 31), date(2024, 1, 1)]
+    assert "(p.starts_at IS NOT NULL OR p.ends_at IS NOT NULL)" in where
+    assert "p.starts_at <= $1::DATE" in where
+    assert "p.ends_at >= $2::DATE" in where
+
+
+def test_get_public_projects_applies_new_filters() -> None:
+    conn = _conn()
+    asyncio.run(
+        project_repository.get_public_projects(
+            conn, None, None, None, None, "data_desc", 1, 20, False, None,
+            tipos=["Ensino"], situacoes=["Em andamento"], ano=2024,
+        )
+    )
+
+    for call in (conn.fetchval.await_args, conn.fetch.await_args):
+        sql = call.args[0]
+        assert "p.source_type=ANY" in sql
+        assert "p.source_status=ANY" in sql
+        assert "p.starts_at <=" in sql
+        assert ["Ensino"] in call.args[1:]
+        assert date(2024, 12, 31) in call.args[1:]
+
+
+def test_facets_tipos_situacoes_anos_exclude_own_dimension() -> None:
+    conn = _conn()
+    conn.fetch = AsyncMock(side_effect=lambda sql, *args: [{"id": "Ensino" if "source_" in sql.split(" FROM")[0] else 2, "total": 4}])
+
+    result = asyncio.run(
+        project_repository.get_public_project_facets(
+            conn, None, None, None, None, None, ["Ensino"], ["Em andamento"], 2024
+        )
+    )
+
+    tipos_sql, situacoes_sql = (call.args[0] for call in conn.fetch.await_args_list[4:6])
+    assert "p.source_type=ANY" not in tipos_sql
+    assert "p.source_status=ANY" in tipos_sql and "p.starts_at <=" in tipos_sql
+    assert "p.source_status=ANY" not in situacoes_sql
+    assert "p.source_type=ANY" in situacoes_sql and "p.starts_at <=" in situacoes_sql
+
+    anos_sql = conn.fetchrow.await_args.args[0]
+    assert "p.starts_at <= $" not in anos_sql
+    assert "p.source_type=ANY" in anos_sql
+
+    assert result["tipos"] == [{"value": "Ensino", "total": 4}]
+    assert result["situacoes"] == [{"value": "Ensino", "total": 4}]
+    assert result["anos"] == {"min": None, "max": None}

@@ -40,6 +40,8 @@ def test_project_contract_includes_project_contacts() -> None:
     assert "person.institutional_email" in query
     assert "LOWER(participation.participant_function)='coordenador'" in query
     assert "AS contacts" in query
+    assert "institutional_email IS NOT NULL" not in query
+    assert "(person.institutional_email IS NULL)" in query
 
 
 def _raw_project_row() -> dict:

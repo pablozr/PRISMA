@@ -38,6 +38,9 @@ def test_get_projects_forwards_filters_and_returns_200(monkeypatch: pytest.Monke
             centro_ids=[4],
             unidade_ids=[5],
             curso_ids=[9],
+            tipos=["Ensino"],
+            situacoes=None,
+            ano=2024,
             ordenacao="titulo_asc",
             page=2,
             page_size=30,
@@ -55,6 +58,9 @@ def test_get_projects_forwards_filters_and_returns_200(monkeypatch: pytest.Monke
     assert args[1].centro_ids == [4]
     assert args[1].unidade_ids == [5]
     assert args[1].curso_ids == [9]
+    assert args[1].tipos == ["Ensino"]
+    assert args[1].situacoes is None
+    assert args[1].ano == 2024
     assert args[1].ordenacao == "titulo_asc"
     assert args[1].page == 2
     assert args[1].page_size == 30
@@ -76,6 +82,8 @@ def test_get_projects_returns_400_when_service_fails(monkeypatch: pytest.MonkeyP
             centro_ids=None,
             unidade_ids=None,
             curso_ids=None,
+            tipos=None,
+            situacoes=None,
         )
     )
 

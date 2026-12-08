@@ -75,6 +75,9 @@ async def list_projects(
             page_size=query.page_size,
             somente_habilitados=query.somente_habilitados,
             q=query.q,
+            tipos=query.tipos,
+            situacoes=query.situacoes,
+            ano=query.ano,
         )
         encoded_projects = jsonable_encoder(projects)
 
@@ -89,6 +92,9 @@ async def list_projects(
                 unidade_ids=query.unidade_ids,
                 curso_ids=query.curso_ids,
                 q=query.q,
+                tipos=query.tipos,
+                situacoes=query.situacoes,
+                ano=query.ano,
             )
             total_catalogo = facets.pop("total_catalogo")
             extra = {"facetas": facets, "total_catalogo": total_catalogo}
